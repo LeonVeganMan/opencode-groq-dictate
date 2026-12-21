@@ -4,10 +4,17 @@ import {
   DEFAULT_MODEL,
   MAX_SECONDS,
   MODELS,
+  RPM_LIMIT,
   SAMPLE_RATE,
+  audioSeconds,
+  cost,
+  logLine,
   parseConfig,
   peakDbfs,
+  recentRpm,
+  summarize,
   type Model,
+  type Totals,
 } from "./voice.ts"
 
 // Desktop counterpart of the TUI dictation commands: alt+v toggles a host
@@ -23,12 +30,23 @@ export default plugin.defineWindow((ctx) => {
   const Toast = ctx.GetService("Toast")
   const Store = ctx.GetService("Store")
   const Commands = ctx.GetService("Commands")
+  const Process = ctx.GetService("Process")
   const changed = ctx.CreateSignal()
 
   const GROQ_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
+  const COST_LOG = "~/.cache/groq-dictate-costs.log"
   const apiKeyStore = Store.Value<string>("apiKey", "")
   const modelStore = Store.Value<string>("model", DEFAULT_MODEL)
   const languageStore = Store.Value<string>("language", "it")
+  const rpmStore = Store.Value<number[]>("rpm", [])
+  const quotaStore = Store.Value<{ remaining: number; limit: number }>("quota", { remaining: 0, limit: 0 })
+
+  let costTotals: Totals = { today: 0, total: 0, todayCount: 0 }
+  void Process.RunAsync({ program: "sh", args: ["-c", `cat ${COST_LOG} 2>/dev/null`], timeout: 10 })
+    .then((res) => {
+      costTotals = summarize(res.stdout || "", new Date())
+    })
+    .catch(() => {})
 
   let handle: any = null
   let busy = false
@@ -71,6 +89,13 @@ export default plugin.defineWindow((ctx) => {
     if (peak > -0.5) Toast.Info("Audio clips at 0 dB: lower the mic gain")
     else if (peak < -35) Toast.Info("Audio is very quiet: raise the mic gain")
 
+    const stamps = recentRpm(rpmStore.Get(), Date.now())
+    if (stamps.length >= RPM_LIMIT) {
+      Toast.Error(`Groq free tier: ${RPM_LIMIT}/min reached, wait a moment`)
+      return
+    }
+    rpmStore.Set([...stamps, Date.now()])
+
     const { boundary, body } = multipart(model, language, wav)
     const res = await Http.FetchAsync({
       url: GROQ_URL,
@@ -79,6 +104,9 @@ export default plugin.defineWindow((ctx) => {
       bytes: body,
       timeout: 60,
     })
+    const quotaLimit = Number(res.headers["x-ratelimit-limit-requests"] || 0)
+    if (quotaLimit > 0)
+      quotaStore.Set({ remaining: Number(res.headers["x-ratelimit-remaining-requests"] || 0), limit: quotaLimit })
     if (res.status === 401) {
       apiKeyStore.Set("")
       Toast.Error("Groq API key rejected")
@@ -99,8 +127,29 @@ export default plugin.defineWindow((ctx) => {
     }
     Composer.InsertText(text)
     Composer.Focus()
-    if (submit && Commands.Run("prompt.submit")) Toast.Success("Sent")
-    else Toast.Success(submit ? "Pasted, review it (submit unavailable)" : "Pasted, review it")
+    const seconds = audioSeconds(wav.length)
+    const usd = cost(seconds, model)
+    costTotals = { today: costTotals.today + usd, total: costTotals.total + usd, todayCount: costTotals.todayCount + 1 }
+    const line = `${logLine(new Date(), seconds, usd, model)}\n`
+    const quoted = `'${line.replaceAll("'", "'\\''")}'`
+    void Process.RunAsync({
+      program: "sh",
+      args: ["-c", `mkdir -p ~/.cache && printf %s ${quoted} >> ${COST_LOG}`],
+      timeout: 10,
+    }).catch(() => {})
+    let submitted = false
+    if (submit) {
+      try {
+        submitted = Commands.Run("prompt.submit")
+      } catch {
+        submitted = false
+      }
+    }
+    changed.Fire()
+    Toast.Success(
+      submitted ? "Sent" : submit ? "Pasted, review it (submit unavailable)" : "Pasted, review it",
+      `${seconds.toFixed(1)}s · $${usd.toFixed(4)}`,
+    )
   }
 
   async function toggle(submit = false) {
@@ -146,6 +195,12 @@ export default plugin.defineWindow((ctx) => {
     }
     Toast.Info("Dictation cancelled")
   }
+
+  ctx.AddComposerPill({
+    id: "dictate",
+    show: () => (handle ? { label: "● Dictating — click to stop" } : null),
+    run: () => void toggle(false),
+  })
 
   ctx.AddCommand({
     id: "toggle",
@@ -221,6 +276,20 @@ export default plugin.defineWindow((ctx) => {
           ui.text("Toggle with alt+v, send with ctrl+alt+v. The key stays in Desktop's plugin storage.", {
             color: "text-weak",
           }),
+          ui.settingsRow(
+            { id: "quota", title: "Quota (requests)" },
+            ui.text(
+              quotaStore.Get().limit > 0 ? `${quotaStore.Get().remaining} / ${quotaStore.Get().limit} remaining` : "—",
+              { color: "text-weak", mono: true },
+            ),
+          ),
+          ui.settingsRow(
+            { id: "cost", title: "Cost" },
+            ui.text(`today $${costTotals.today.toFixed(4)} · total $${costTotals.total.toFixed(4)} (${costTotals.todayCount} today)`, {
+              color: "text-weak",
+              mono: true,
+            }),
+          ),
         ])
       }),
   })
