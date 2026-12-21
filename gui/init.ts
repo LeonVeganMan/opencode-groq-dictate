@@ -50,6 +50,7 @@ export default plugin.defineWindow((ctx) => {
 
   let handle: any = null
   let busy = false
+  let phase: "idle" | "recording" | "transcribing" = "idle"
 
   const settings = () =>
     parseConfig({ apiKey: apiKeyStore.Get(), model: modelStore.Get(), language: languageStore.Get() })
@@ -96,6 +97,7 @@ export default plugin.defineWindow((ctx) => {
     }
     rpmStore.Set([...stamps, Date.now()])
 
+    if (Composer.Active()) Composer.SetGhostText("Transcribing…")
     const { boundary, body } = multipart(model, language, wav)
     const res = await Http.FetchAsync({
       url: GROQ_URL,
@@ -158,6 +160,7 @@ export default plugin.defineWindow((ctx) => {
       const capture = handle
       handle = null
       busy = true
+      phase = "transcribing"
       try {
         const wav = await capture.StopAsync()
         await transcribe(wav, submit)
@@ -165,6 +168,8 @@ export default plugin.defineWindow((ctx) => {
         Toast.Error("Dictation failed", String(error))
       } finally {
         busy = false
+        phase = "idle"
+        Composer.ClearGhostText()
       }
       return
     }
@@ -176,6 +181,7 @@ export default plugin.defineWindow((ctx) => {
         Toast.Error("Microphone unavailable")
         return
       }
+      phase = "recording"
       Toast.Info("Recording — toggle again to stop")
     } catch (error) {
       Toast.Error("Microphone unavailable", String(error))
@@ -188,6 +194,7 @@ export default plugin.defineWindow((ctx) => {
     if (!handle || busy) return
     const capture = handle
     handle = null
+    phase = "idle"
     try {
       await capture.StopAsync()
     } catch {
@@ -198,7 +205,12 @@ export default plugin.defineWindow((ctx) => {
 
   ctx.AddComposerPill({
     id: "dictate",
-    show: () => (handle ? { label: "● Dictating — click to stop" } : null),
+    show: () =>
+      phase === "recording"
+        ? { label: "● Dictating — click to stop" }
+        : phase === "transcribing"
+          ? { label: "… Transcribing", title: "Groq Whisper is transcribing" }
+          : null,
     run: () => void toggle(false),
   })
 
