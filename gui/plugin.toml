@@ -1,0 +1,7 @@
+id = "opencode-groq-dictate"
+name = "Groq Dictate"
+version = "1.0.0"
+contract = "1.22"
+entry = "init.ts"
+description = "Groq dictation for OpenCode Desktop: record, transcribe, insert at the caret"
+capabilities = ["microphone", "network"]

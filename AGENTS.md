@@ -18,6 +18,7 @@ in the composer to be corrected.
 - `src/voice.ts` — pure logic, no TUI imports: rates, `cost()`, `recentRpm()`, `logLine()`, `parseConfig()`.
 - `src/voice.test.ts` — `bun test` (10 tests).
 - `src/*.test.ts` must not import `@opencode/plugin/tui`.
+- `gui/init.ts` — Desktop GUI part: host microphone capture (`Audio`), Groq multipart upload (`Http`), insert at the composer caret (`Composer`), settings page over the host Store. `gui/voice.ts` is a copy of `src/voice.ts` (the GUI loader only reads the plugin folder).
 
 ## Commands
 

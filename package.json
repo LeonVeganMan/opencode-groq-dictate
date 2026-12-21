@@ -5,14 +5,17 @@
   "private": false,
   "type": "module",
   "exports": {
-    "./tui": "./tui.tsx"
+    ".": "./src/server.ts",
+    "./tui": "./tui.tsx",
+    "./gui-experimental": "./gui/plugin.toml"
   },
   "scripts": {
     "test": "bun test"
   },
   "files": [
     "tui.tsx",
-    "src"
+    "src",
+    "gui"
   ],
   "keywords": [
     "opencode",

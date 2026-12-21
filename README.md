@@ -170,6 +170,16 @@ takes, spend in total.
 The pure logic (`src/voice.ts`: audio length, cost, log format, rpm window, totals) is
 separate from the TUI so it can be unit tested without a terminal.
 
+## Desktop (GUI)
+
+The package also ships a Desktop GUI part (`./gui-experimental`), registered from `opencode.json` like the other
+parts: `alt+v` toggles a host microphone capture, `ctrl+alt+v` stops and tries to submit, and a cancel command
+discards the take. The WAV is sent to Groq as multipart form data over the host HTTP service and the text is
+inserted at the composer caret. The API key, model and language live in a **Groq dictation** settings page
+(Desktop's plugin storage, separate from the TUI storage, so the key is asked once there). Approve the
+`microphone` and `network` capabilities the first time Desktop asks. Cost log, quota totals and the sidebar
+rows stay TUI-only for now.
+
 ## Limitations
 
 - TUI only: dictating into a browser or an editor is out of scope. A desktop shortcut
