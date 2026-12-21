@@ -179,7 +179,8 @@ inserted at the composer caret. The API key, model and language live in a **Groq
 (Desktop's plugin storage, separate from the TUI storage, so the key is asked once there). Approve the
 `microphone`, `network`, `process` and `server-write` capabilities the first time Desktop asks (the last two are
 for the cost log and for submitting with `ctrl+alt+v`). While recording, a pill above the composer shows the
-state and click-to-stop; each transcription appends to the same cost log as the TUI and respects the free-tier
+state (Dictating, then Transcribing until Groq answers, mirrored by ghost text in the composer) and
+click-to-stop; each transcription appends to the same cost log as the TUI and respects the free-tier
 RPM window, with quota and cost totals on the settings page. The sidebar rows stay TUI-only for now.
 
 ## Limitations
