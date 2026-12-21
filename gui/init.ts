@@ -51,6 +51,26 @@ export default plugin.defineWindow((ctx) => {
   let handle: any = null
   let busy = false
   let phase: "idle" | "recording" | "transcribing" = "idle"
+  let recordStart = 0
+  let ticker: ReturnType<typeof setInterval> | null = null
+
+  const fmtElapsed = (ms: number) => {
+    const s = Math.floor(ms / 1000)
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`
+  }
+  function stopTicker() {
+    if (ticker) {
+      clearInterval(ticker)
+      ticker = null
+    }
+  }
+  function startTicker() {
+    stopTicker()
+    ticker = setInterval(() => {
+      if (phase === "recording" && Composer.Active())
+        Composer.SetGhostText(`● ${fmtElapsed(Date.now() - recordStart)}`)
+    }, 1000)
+  }
 
   const settings = () =>
     parseConfig({ apiKey: apiKeyStore.Get(), model: modelStore.Get(), language: languageStore.Get() })
@@ -169,6 +189,7 @@ export default plugin.defineWindow((ctx) => {
       } finally {
         busy = false
         phase = "idle"
+        stopTicker()
         Composer.ClearGhostText()
       }
       return
@@ -182,6 +203,9 @@ export default plugin.defineWindow((ctx) => {
         return
       }
       phase = "recording"
+      recordStart = Date.now()
+      if (Composer.Active()) Composer.SetGhostText("● 0:00")
+      startTicker()
       Toast.Info("Recording — toggle again to stop")
     } catch (error) {
       Toast.Error("Microphone unavailable", String(error))
@@ -195,6 +219,8 @@ export default plugin.defineWindow((ctx) => {
     const capture = handle
     handle = null
     phase = "idle"
+    stopTicker()
+    Composer.ClearGhostText()
     try {
       await capture.StopAsync()
     } catch {
@@ -207,7 +233,7 @@ export default plugin.defineWindow((ctx) => {
     id: "dictate",
     show: () =>
       phase === "recording"
-        ? { label: "● Dictating — click to stop" }
+        ? { label: `● Dictating ${fmtElapsed(Date.now() - recordStart)} — click to stop` }
         : phase === "transcribing"
           ? { label: "… Transcribing", title: "Groq Whisper is transcribing" }
           : null,
