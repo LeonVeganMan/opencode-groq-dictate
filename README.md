@@ -181,7 +181,7 @@ inserted at the composer caret. The API key, model and language live in a **Groq
 for the cost log and for submitting with `ctrl+alt+v`). While recording, a pill above the composer shows the
 state (Dictating with elapsed time, then Transcribing until Groq answers, mirrored by ghost text in the composer) and
 click-to-stop; each transcription appends to the same cost log as the TUI and respects the free-tier
-RPM window, with quota and cost totals on the settings page. The sidebar rows stay TUI-only for now.
+RPM window, with quota and cost totals on the settings page and the day's request count (used/left, from Groq's rate-limit headers) in the final toast. The sidebar rows stay TUI-only for now.
 
 ## Limitations
 

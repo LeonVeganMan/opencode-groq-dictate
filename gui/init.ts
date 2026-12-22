@@ -127,8 +127,8 @@ export default plugin.defineWindow((ctx) => {
       timeout: 60,
     })
     const quotaLimit = Number(res.headers["x-ratelimit-limit-requests"] || 0)
-    if (quotaLimit > 0)
-      quotaStore.Set({ remaining: Number(res.headers["x-ratelimit-remaining-requests"] || 0), limit: quotaLimit })
+    const quotaRemaining = Number(res.headers["x-ratelimit-remaining-requests"] || 0)
+    if (quotaLimit > 0) quotaStore.Set({ remaining: quotaRemaining, limit: quotaLimit })
     if (res.status === 401) {
       apiKeyStore.Set("")
       Toast.Error("Groq API key rejected")
@@ -170,7 +170,9 @@ export default plugin.defineWindow((ctx) => {
     changed.Fire()
     Toast.Success(
       submitted ? "Sent" : submit ? "Pasted, review it (submit unavailable)" : "Pasted, review it",
-      `${seconds.toFixed(1)}s · $${usd.toFixed(4)}`,
+      quotaLimit > 0
+        ? `${seconds.toFixed(1)}s · $${usd.toFixed(4)} · ${quotaLimit - quotaRemaining} today, ${quotaRemaining} left`
+        : `${seconds.toFixed(1)}s · $${usd.toFixed(4)}`,
     )
   }
 

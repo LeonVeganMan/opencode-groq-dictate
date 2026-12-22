@@ -180,8 +180,10 @@ export default Plugin.define({
       // Say what happened to the text: the two stops end very differently, and a
       // sent prompt is gone from the composer by the time the toast is read.
       const how = submit ? "sent" : "pasted, review it"
+      const q = read(quota)
+      const todaySegment = q.limit > 0 ? ` · ${q.limit - q.remaining} today, ${q.remaining} left` : ""
       context.ui.toast.show({
-        message: `Dictated ${seconds.toFixed(1)}s · $${usd.toFixed(4)} · ${how}`,
+        message: `Dictated ${seconds.toFixed(1)}s · $${usd.toFixed(4)} · ${how}${todaySegment}`,
         variant: "success",
       })
     }
