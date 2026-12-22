@@ -166,7 +166,7 @@ export default plugin.defineWindow((ctx) => {
       try {
         const routed = Sessions.Routed()
         if (routed?.id) {
-          const res = await Server.RequestAsync("POST", `/api/session/${routed.id}/message`, {
+          const res = await Server.RequestAsync("POST", `/api/session/${routed.id}/prompt`, {
             role: "user",
             parts: [{ type: "text", text }],
           })
