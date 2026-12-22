@@ -31,6 +31,8 @@ export default plugin.defineWindow((ctx) => {
   const Store = ctx.GetService("Store")
   const Commands = ctx.GetService("Commands")
   const Process = ctx.GetService("Process")
+  const Sessions = ctx.GetService("Sessions")
+  const Server = ctx.GetService("Server")
   const changed = ctx.CreateSignal()
 
   const GROQ_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
@@ -147,8 +149,6 @@ export default plugin.defineWindow((ctx) => {
       Toast.Error("No composer is open", "Open a session or draft, then dictate again")
       return
     }
-    Composer.InsertText(text)
-    Composer.Focus()
     const seconds = audioSeconds(wav.length)
     const usd = cost(seconds, model)
     costTotals = { today: costTotals.today + usd, total: costTotals.total + usd, todayCount: costTotals.todayCount + 1 }
@@ -161,10 +161,26 @@ export default plugin.defineWindow((ctx) => {
     }).catch(() => {})
     let submitted = false
     if (submit) {
+      // prompt.submit is outside the server-write Commands.Run allowlist, so
+      // send the message directly; paste + legacy submit is the fallback.
       try {
-        submitted = Commands.Run("prompt.submit")
-      } catch {
-        submitted = false
+        const routed = Sessions.Routed()
+        if (routed?.id) {
+          const res = await Server.RequestAsync("POST", `/api/session/${routed.id}/message`, {
+            role: "user",
+            parts: [{ type: "text", text }],
+          })
+          submitted = Boolean((res as { ok?: boolean } | undefined)?.ok)
+        }
+      } catch {}
+    }
+    if (!submitted) {
+      Composer.InsertText(text)
+      Composer.Focus()
+      if (submit) {
+        try {
+          submitted = Commands.Run("prompt.submit")
+        } catch {}
       }
     }
     changed.Fire()
